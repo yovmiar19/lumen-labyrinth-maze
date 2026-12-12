@@ -7,6 +7,8 @@ LL.createExploration = function createExploration(maze) {
   return {
     seen: new Set(),       // "x,y" cells revealed so far
     trail: [],             // walked positions, oldest first
+    deadEnds: new Set(),   // "x,y" dead ends Pip has blundered into (drawn as ✕)
+    ghost: null,           // best-run trail from a previous clear, or null
     totalOpen: maze.openCount,
     pct: 0,
   };
@@ -30,6 +32,26 @@ LL.revealAround = function revealAround(explore, maze, cx, cy, radius) {
   }
   explore.pct = Math.min(100, Math.round(openSeen / explore.totalOpen * 100));
   return added;
+};
+
+/* A dead end is an open cell with exactly one open neighbour (start and
+   exit excluded). Marking the ones Pip finds turns the minimap into a
+   memory: the ✕ says "not this way" on the next attempt. */
+LL.isDeadEnd = function isDeadEnd(maze, x, y) {
+  if (maze.grid[y][x] !== 0) return false;
+  if ((x === maze.start.x && y === maze.start.y) || (x === maze.exit.x && y === maze.exit.y)) return false;
+  let open = 0;
+  for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    const nx = x + dx, ny = y + dy;
+    if (nx >= 0 && ny >= 0 && nx < maze.size && ny < maze.size && maze.grid[ny][nx] === 0) open++;
+  }
+  return open === 1;
+};
+LL.markDeadEnd = function markDeadEnd(explore, maze, x, y) {
+  const key = x + ',' + y;
+  if (explore.deadEnds.has(key) || !LL.isDeadEnd(maze, x, y)) return false;
+  explore.deadEnds.add(key);
+  return true;
 };
 
 LL.revealEverything = function revealEverything(explore, maze) {
@@ -82,10 +104,38 @@ LL.drawMinimap = function drawMinimap(canvas, state) {
     ctx.fill();
   }
 
+  /* Your best clear, replayed as a dashed cyan ghost to race against. */
+  if (state.explore.ghost && state.explore.ghost.length > 1) {
+    ctx.strokeStyle = '#4dc9ff';
+    ctx.lineWidth = Math.max(2, cell * 0.26);
+    ctx.setLineDash([cell * 0.55, cell * 0.42]);
+    ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    ctx.beginPath();
+    state.explore.ghost.forEach((p, i) => {
+      const px = (p.x + 0.5) * cell, py = (p.y + 0.5) * cell;
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    });
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  /* Dead ends Pip has found: red ✕, so the map remembers for you. */
+  ctx.strokeStyle = '#e63946';
+  ctx.lineWidth = Math.max(2.2, cell * 0.2);
+  ctx.lineCap = 'round';
+  for (const key of state.explore.deadEnds) {
+    const [x, y] = key.split(',').map(Number);
+    const cx = (x + 0.5) * cell, cy = (y + 0.5) * cell, r = Math.max(3.4, cell * 0.3);
+    ctx.beginPath();
+    ctx.moveTo(cx - r, cy - r); ctx.lineTo(cx + r, cy + r);
+    ctx.moveTo(cx + r, cy - r); ctx.lineTo(cx - r, cy + r);
+    ctx.stroke();
+  }
+
   /* The orange trail of everywhere Pip has walked. */
   if (state.explore.trail.length > 1) {
     ctx.strokeStyle = '#ff7b1c';
-    ctx.lineWidth = Math.max(2.2, cell * 0.34);
+    ctx.lineWidth = Math.max(2.8, cell * 0.42);
     ctx.lineJoin = 'round'; ctx.lineCap = 'round';
     ctx.beginPath();
     state.explore.trail.forEach((p, i) => {
@@ -106,23 +156,23 @@ LL.drawMinimap = function drawMinimap(canvas, state) {
      because the beacon in the sky already gives it away. */
   const pulse = 1 + Math.sin(state.clock * 5) * 0.18;
   for (const keyItem of maze.keys) {
-    if (!keyItem.taken) marker(keyItem.x, keyItem.y, '#ffd700', Math.max(3.4, cell * 0.3) * pulse, '#7a5200');
+    if (!keyItem.taken) marker(keyItem.x, keyItem.y, '#ffd700', Math.max(4.4, cell * 0.36) * pulse, '#7a5200');
   }
-  marker(maze.exit.x, maze.exit.y, '#2ee66b', Math.max(5.5, cell * 0.46) * pulse, '#ffffff');
+  marker(maze.exit.x, maze.exit.y, '#2ee66b', Math.max(7.5, cell * 0.58) * pulse, '#ffffff');
   ctx.fillStyle = '#063d1e';
-  ctx.font = '900 ' + Math.max(8, cell * 0.52) + 'px Trebuchet MS, sans-serif';
+  ctx.font = '900 ' + Math.max(10, cell * 0.66) + 'px Trebuchet MS, sans-serif';
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.fillText('E', (maze.exit.x + 0.5) * cell, (maze.exit.y + 0.54) * cell);
 
   for (const guard of state.guards) {
     if (!revealAll && !state.explore.seen.has(Math.round(guard.x) + ',' + Math.round(guard.y))) continue;
     marker(guard.x, guard.y, LL.powerActive(state, 'freeze') ? '#9be7ff' : '#c77dff',
-      Math.max(3.6, cell * 0.32));
+      Math.max(4.6, cell * 0.38));
   }
 
   /* YOU: big orange fox dot with a white ring and a heading tick. */
   const p = state.player;
-  marker(p.x, p.y, '#ff8c42', Math.max(5.5, cell * 0.44), '#ffffff');
+  marker(p.x, p.y, '#ff8c42', Math.max(7, cell * 0.54) * (1 + Math.sin(state.clock * 6) * 0.07), '#ffffff');
   ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.4;
   ctx.beginPath();
   ctx.moveTo((p.x + 0.5) * cell, (p.y + 0.5) * cell);

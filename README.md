@@ -1,6 +1,8 @@
 # 🦊 Lumen Labyrinth — Sunset Garden Maze
 
 [![make.fun](https://make.fun/badge/best-maze-game-20261212-1200.svg)](https://make.fun/bounties/best-maze-game-20261212-1200)
+[![rank](https://make.fun/badge/best-maze-game-20261212-1200/yovmiar19/lumen-labyrinth-maze/rank.svg)](https://make.fun/bounties/best-maze-game-20261212-1200)
+[![reward](https://make.fun/badge/best-maze-game-20261212-1200/yovmiar19/lumen-labyrinth-maze/reward.svg)](https://make.fun/bounties/best-maze-game-20261212-1200)
 
 Guide **Pip the lantern fox** through 8 seeded sunset hedge mazes in 3D.
 Grab the spinning gold, steal the key, dodge the patrol owls — and reach the
@@ -12,12 +14,19 @@ glowing **EXIT portal** under its green sky-beacon before par time.
 
 - **A maze you can see** — bright low-poly 3D hedges with flowers, trees,
   lanterns, drifting clouds and a low sunset sun; drag to orbit, scroll to zoom.
-- **A way out, marked** — the EXIT portal glows green, shoots a beacon into
-  the sky, carries a floating EXIT sign, and the HUD counts down the metres.
+- **A way out, marked** — the EXIT portal glows green, shoots a thick beacon
+  into the sky, carries a floating EXIT sign, the HUD counts down the metres,
+  and an always-on green **EXIT edge-pointer** clamps to the screen edge in
+  the exit's direction, so the way out is marked even off-screen.
 - **A map that fills as you go** — the minimap starts dark and lights up
-  around Pip, drawing your orange trail, with YOU / EXIT / KEY / GUARD legend.
-- **A run timed and counted** — big timer vs par, steps, coins, keys, hearts
-  and live score across the top of the screen.
+  around Pip, drawing your orange trail (breadcrumb dots in the 3D world
+  too), ✕-marking dead ends you blunder into, and replaying your best
+  clear as a dashed cyan **ghost** to race. Legend: YOU / EXIT / KEY /
+  GUARD / YOUR PATH / BEST / DEAD END.
+- **A run timed and counted** — big timer with a par-progress bar, steps,
+  coins, keys, hearts and live score across the top of the screen.
+  Consecutive coins build a 🔥 **streak** (+10 bonus per link, 4s window)
+  with floating +points popups; an owl catch breaks the flame.
 
 ## Content
 
@@ -33,6 +42,10 @@ glowing **EXIT portal** under its green sky-beacon before par time.
   seconds to your clock.
 - **3 stars per level** (finish / beat par / 60% of coins), level select with
   saved stars, pause, restart, win/lose screens, confetti at the portal.
+- **Ghost racing** — your fastest clear per level is saved (localStorage)
+  and drawn as cyan dots in-world + a dashed trail on the minimap; Pip
+  wears a pulsing hero ring so the fox is never lost behind a hedge, and
+  SHIFT-dashing kicks the camera FOV wider.
 - **All sound synthesised** with WebAudio — footsteps, coin chimes, key
   jingle, owl hoots, win arpeggio. No audio or image files; every visual is
   built from Three.js primitives and canvas sprites.

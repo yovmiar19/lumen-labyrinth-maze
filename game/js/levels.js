@@ -33,7 +33,7 @@ LL.starRule = function starRule(elapsedSec, parSec, coinsGot, coinsTotal) {
 LL.scoreRun = function scoreRun(state) {
   const timeBonus = Math.max(0, Math.round((state.parSec - state.elapsed) * 12));
   return Math.round(
-    (state.coins * 100 + timeBonus + state.exploredPct * 4 - state.guardHits * 150)
+    (state.coins * 100 + (state.streakBonus || 0) + timeBonus + state.exploredPct * 4 - state.guardHits * 150)
     * state.difficulty.scoreFactor);
 };
 

@@ -13,7 +13,7 @@
 <!-- ======= top HUD: the run is timed and counted, big and readable ======= -->
 <header id="hud" class="hidden">
   <div id="brand">🦊 LUMEN<br>LABYRINTH</div>
-  <div class="chip big"><span class="lab">⏱ TIME</span><span id="h-time">0:00.0</span><span class="sub" id="h-par">par 1:30</span></div>
+  <div class="chip big"><span class="lab">⏱ TIME</span><span id="h-time">0:00.0</span><span class="sub" id="h-par">par 1:30</span><div id="parbar"><div id="parfill"></div></div></div>
   <div class="chip"><span class="lab">LEVEL</span><span id="h-level">1 / 8</span><span class="sub" id="h-lname">Dawn Hedge</span></div>
   <div class="chip"><span class="lab">👣 STEPS</span><span id="h-steps">0</span><span class="sub">cells walked</span></div>
   <div class="chip gold"><span class="lab">🪙 COINS</span><span id="h-coins">0</span><span class="sub" id="h-coinsub">+0 collected</span></div>
@@ -31,17 +31,21 @@
 <!-- ======= minimap: fills in as you explore ======= -->
 <aside id="mapbox" class="hidden">
   <div id="map-title">🗺 MAP — FILLS AS YOU GO <span id="map-pct">0%</span></div>
-  <canvas id="minimap" width="228" height="228"></canvas>
+  <canvas id="minimap" width="248" height="248"></canvas>
   <div id="map-legend">
     <span><i class="dot you"></i>YOU</span>
     <span><i class="dot exitdot"></i>EXIT</span>
     <span><i class="dot keydot"></i>KEY</span>
     <span><i class="dot guarddot"></i>GUARD</span>
     <span><i class="line trail"></i>YOUR PATH</span>
+    <span><i class="line ghostline"></i>👻 BEST</span>
+    <span class="deadend">✕ DEAD END</span>
   </div>
 </aside>
 
 <div id="compass" class="hidden"><div id="compass-arrow">➤</div><div>EXIT</div></div>
+<div id="exit-pointer" class="hidden"><span id="exit-pointer-arrow">➤</span><span id="exit-pointer-text">EXIT</span></div>
+<div id="popups"></div>
 <div id="toast" class="hidden"></div>
 <div id="powerbar" class="hidden"></div>
 <footer id="hint" class="hidden">WASD / ←↑↓→ move &nbsp;·&nbsp; drag mouse = camera &nbsp;·&nbsp; scroll = zoom &nbsp;·&nbsp; SHIFT dash &nbsp;·&nbsp; P pause &nbsp;·&nbsp; R restart</footer>
@@ -59,6 +63,7 @@
       <div class="how"><span>🗝</span><b>Keys open<br>locked gates</b></div>
       <div class="how"><span>🦉</span><b>Guards steal<br>your time</b></div>
       <div class="how"><span>⭐</span><b>3 stars<br>per level</b></div>
+      <div class="how"><span>👻</span><b>Race your<br>best ghost</b></div>
     </div>
     <div class="diffrow" id="diffrow">
       <button data-diff="0">🌱 Sprout<br><small>relaxed · 4 hearts</small></button>

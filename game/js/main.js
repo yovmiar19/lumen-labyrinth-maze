@@ -13,7 +13,7 @@ function loadProgress() {
     const raw = window.localStorage.getItem('lumen-labyrinth-progress');
     if (raw) return JSON.parse(raw);
   } catch (err) { /* private mode: progress just does not persist */ }
-  return { stars: {}, bestScore: 0 };
+  return { stars: {}, bestScore: 0, ghosts: {} };
 }
 function saveProgress() {
   try { window.localStorage.setItem('lumen-labyrinth-progress', JSON.stringify(progress)); }
@@ -28,6 +28,8 @@ const state = {
   maze: null, player: null, guards: [], explore: null,
   clock: 0, elapsed: 0, parSec: 60,
   coins: 0, coinCombo: 0, keysHeld: 0, hearts: 3, guardHits: 0,
+  streak: 0, streakIn: 0, streakBonus: 0, bestStreak: 0, dashing: false,
+  lastCellKey: '', deadEndHintIn: 0,
   powers: { compass: 0, boots: 0, map: 0, freeze: 0 },
   cameraYaw: Math.PI * 0.75, cameraPitch: 0.60, cameraDist: 22,
   rng: LL.makeRng(999),
@@ -49,6 +51,10 @@ function startLevel(levelIndex, difficultyIndex) {
   state.elapsed = 0;
   state.parSec = Math.round(level.par * state.difficulty.parFactor);
   state.coins = 0; state.coinCombo = 0; state.keysHeld = 0;
+  state.streak = 0; state.streakIn = 0; state.streakBonus = 0; state.bestStreak = 0;
+  state.dashing = false; state.lastCellKey = ''; state.deadEndHintIn = 0;
+  const savedGhost = (progress.ghosts || {})[levelIndex];
+  state.explore.ghost = savedGhost ? savedGhost.trail : null;
   state.hearts = state.difficulty.hearts;
   state.guardHits = 0;
   state.powers = { compass: 0, boots: 0, map: 0, freeze: 0 };
@@ -123,6 +129,19 @@ function poseDemoRun(revealFrac) {
     LL.revealAround(state.explore, maze, owlSpot.x, owlSpot.y, 2);
   }
   state.exploredPct = state.explore.pct;
+  /* A hot coin streak and a best-run ghost to race, as a real mid-run
+     of a returning player would have; dead ends already found are ✕-ed. */
+  state.streak = 6; state.streakIn = 4; state.bestStreak = 6; state.streakBonus = 150;
+  if (!state.explore.ghost) {
+    state.explore.ghost = path.filter((c, i) => i % 2 === 0 || i === path.length - 1)
+      .map((c) => ({ x: c.x, y: c.y }));
+  }
+  let marked = 0;
+  for (const key of state.explore.seen) {
+    if (marked >= 4) break;
+    const [x, y] = key.split(',').map(Number);
+    if (LL.markDeadEnd(state.explore, maze, x, y)) marked++;
+  }
 }
 
 function winLevel() {
@@ -131,6 +150,16 @@ function winLevel() {
   const score = LL.scoreRun(state);
   progress.stars[state.levelIndex] = Math.max(progress.stars[state.levelIndex] || 0, stars);
   progress.bestScore = Math.max(progress.bestScore, score);
+  /* Save this run as the ghost to race next time, if it is the fastest. */
+  progress.ghosts = progress.ghosts || {};
+  const oldGhost = progress.ghosts[state.levelIndex];
+  const newBest = !oldGhost || state.elapsed < oldGhost.time;
+  if (newBest && state.explore.trail.length > 4) {
+    progress.ghosts[state.levelIndex] = {
+      time: state.elapsed,
+      trail: state.explore.trail.filter((c, i) => i % 2 === 0).slice(0, 450),
+    };
+  }
   saveProgress();
   LL.audio.win();
   for (let i = 0; i < stars; i++) LL.audio.star(i);
@@ -144,6 +173,9 @@ function winLevel() {
     + state.coins + ' / ' + state.maze.coins.length + '</b><br>'
     + '🗺 Map explored <b>' + state.explore.pct + '%</b> · ❤ Hearts left <b>' + state.hearts + '</b><br>'
     + '🏅 Score <b>' + score.toLocaleString('en-US') + '</b>'
+    + ' · 🔥 Best streak <b>x' + state.bestStreak + '</b><br>'
+    + (newBest ? '👻 <b>NEW BEST GHOST!</b> Race it next run!'
+               : '👻 Ghost to beat: <b>' + LL.formatClock(oldGhost.time) + '</b>')
     + (stars < 3 ? '<br><small>Beat par + grab 60% of coins for ★★★</small>' : '<br><small>Perfect run!</small>');
   LL.el('btn-next').textContent = isLast ? '↻ PLAY AGAIN FROM LEVEL 1' : 'NEXT LEVEL ' + (state.levelIndex + 2) + ' ➜';
   LL.showOnly('win');
@@ -184,7 +216,16 @@ function checkInteractions(dt) {
       coin.taken = true;
       state.coins++;
       state.coinCombo++;
-      LL.audio.coin(state.coinCombo);
+      /* Coin streak: grab the next coin within 4s to keep the flame
+         alive; each link adds +10 bonus (capped), shown as a popup. */
+      state.streak = state.streakIn > 0 ? state.streak + 1 : 1;
+      state.streakIn = 4;
+      state.bestStreak = Math.max(state.bestStreak, state.streak);
+      const bonus = Math.min(90, (state.streak - 1) * 10);
+      state.streakBonus += bonus;
+      LL.audio.coin(state.streak);
+      LL.popup('+' + (100 + bonus) + ' 🪙' + (state.streak >= 3 ? ' 🔥x' + state.streak : ''),
+        state.streak >= 3 ? 'streak' : '');
       if (state.coins % 10 === 0) LL.toast('🪙 ' + state.coins + ' COINS! +' + (state.coins * 100) + ' pts');
     }
   }
@@ -226,6 +267,7 @@ function checkInteractions(dt) {
     state.elapsed += state.difficulty.guardPenaltySec;
     p.invulnerableIn = 2.2;
     state.coinCombo = 0;
+    state.streak = 0; state.streakIn = 0;
     LL.audio.hoot();
     LL.audio.hurt();
     LL.toast('🦉 CAUGHT! −1 ❤ and +' + state.difficulty.guardPenaltySec + 's on the clock!', 2.8);
@@ -310,6 +352,11 @@ function wireButtons() {
 function updatePlaying(dt) {
   state.elapsed += dt;
   LL.tickPowerups(state, dt);
+  if (state.streakIn > 0) {
+    state.streakIn -= dt;
+    if (state.streakIn <= 0) state.streak = 0;
+  }
+  state.deadEndHintIn -= dt;
 
   /* Camera-relative movement: W runs away from the camera, into the maze. */
   let ix = 0, iz = 0;
@@ -323,7 +370,8 @@ function updatePlaying(dt) {
     const sin = Math.sin(state.cameraYaw), cos = Math.cos(state.cameraYaw);
     let speed = 3.1;
     if (LL.powerActive(state, 'boots')) speed *= 1.55;
-    if (keysDown.has('shift')) { speed *= 1.45; }
+    state.dashing = keysDown.has('shift');
+    if (state.dashing) speed *= 1.45;
     const vx = (sin * iz + cos * ix) * speed;
     const vy = (cos * iz - sin * ix) * speed;
     LL.movePlayer(state.player, state.maze, vx, vy, dt);
@@ -334,10 +382,21 @@ function updatePlaying(dt) {
     }
   } else {
     state.player.moving = false;
+    state.dashing = false;
     state.coinCombo = Math.max(0, state.coinCombo - dt * 2);
   }
 
   const cell = LL.playerCell(state.player);
+  /* Blunder into a dead end once and the map remembers it with a ✕. */
+  const cellKey = cell.x + ',' + cell.y;
+  if (cellKey !== state.lastCellKey) {
+    state.lastCellKey = cellKey;
+    if (LL.markDeadEnd(state.explore, state.maze, cell.x, cell.y)
+        && state.deadEndHintIn <= 0) {
+      state.deadEndHintIn = 5;
+      LL.toast('↩ DEAD END! Marked ✕ on your map — turn back!', 2.2);
+    }
+  }
   LL.revealAround(state.explore, state.maze, cell.x, cell.y, 3);
   LL.recordTrailPoint(state.explore, state.player);
   state.exploredPct = state.explore.pct;
@@ -403,6 +462,13 @@ if (DEMO) {
     winLevel();
   } else {
     LL.toast(params.get('toast') || '🗝 KEY GOT! Follow the EXIT beacon ↑', 60);
+    /* Mid-streak payoff popups, as a coin grab a second ago left them. */
+    const demoPopups = () => {
+      LL.popup('+150 🪙 🔥x6', 'streak');
+      setTimeout(() => LL.popup('+140 🪙 🔥x5', 'streak'), 320);
+    };
+    demoPopups();
+    setInterval(demoPopups, 2400); /* demo posing loop, like the 60s toast */
     LL.updateHud(state);
     LL.drawMinimap(LL.el('minimap'), state);
   }

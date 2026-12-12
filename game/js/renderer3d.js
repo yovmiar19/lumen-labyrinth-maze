@@ -36,6 +36,7 @@ LL.renderer3d = {
   renderer: null, scene: null, camera: null, levelGroup: null,
   fox: null, foxParts: null, owlMeshes: [], coinMeshes: [], keyMeshes: [],
   gateMeshes: [], powerMeshes: [], portal: null, beacon: null, exitLabel: null,
+  trailPoints: null, trailDrawn: -1, ghostPoints: null, ghostDrawn: '', prevHeading: 0,
   clouds: [], pollen: null, confetti: null, sunLight: null,
 
   init(canvas) {
@@ -249,6 +250,33 @@ LL.renderer3d = {
 
     this.fox = this.buildFox();
     group.add(this.fox.group);
+    /* Breadcrumb dots: orange = where Pip has walked, cyan = the ghost
+       of your best clear, racing ahead of you through the hedges. */
+    const dotCanvas = document.createElement('canvas');
+    dotCanvas.width = dotCanvas.height = 64;
+    const dctx = dotCanvas.getContext('2d');
+    const grad = dctx.createRadialGradient(32, 32, 4, 32, 32, 30);
+    grad.addColorStop(0, 'rgba(255,255,255,1)');
+    grad.addColorStop(0.7, 'rgba(255,255,255,0.9)');
+    grad.addColorStop(1, 'rgba(255,255,255,0)');
+    dctx.fillStyle = grad;
+    dctx.fillRect(0, 0, 64, 64);
+    const dotTexture = new THREE.CanvasTexture(dotCanvas);
+    const makeDots = (color, size, opacity) => {
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(900 * 3), 3));
+      geo.setDrawRange(0, 0);
+      const dots = new THREE.Points(geo, new THREE.PointsMaterial({
+        color, size, map: dotTexture, transparent: true, opacity, depthWrite: false }));
+      dots.frustumCulled = false;
+      dots.renderOrder = 6;
+      group.add(dots);
+      return dots;
+    };
+    this.trailPoints = makeDots(0xff7b1c, 1.05, 0.95);
+    this.ghostPoints = makeDots(0x4dc9ff, 0.85, 0.85);
+    this.trailDrawn = -1;
+    this.ghostDrawn = '';
     this.foxParts = this.fox.parts;
     for (let i = 0; i < state.guards.length; i++) {
       const owl = this.buildOwl();
@@ -445,23 +473,29 @@ LL.renderer3d = {
       new THREE.MeshLambertMaterial({ color: 0x12a150, emissive: 0x064d24 }));
     base.position.y = 0.15;
     /* The sky beacon: visible from anywhere, it IS the way out marker. */
-    const beacon = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.95, 34, 18, 1, true),
-      new THREE.MeshBasicMaterial({ color: 0x51ff96, transparent: true, opacity: 0.30,
+    const beacon = new THREE.Mesh(new THREE.CylinderGeometry(0.92, 1.35, 38, 18, 1, true),
+      new THREE.MeshBasicMaterial({ color: 0x51ff96, transparent: true, opacity: 0.38,
         blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
-    beacon.position.y = 17;
-    const beaconCore = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.4, 34, 12, 1, true),
-      new THREE.MeshBasicMaterial({ color: 0xd6ffe4, transparent: true, opacity: 0.5,
+    beacon.position.y = 19;
+    const beaconCore = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.58, 38, 12, 1, true),
+      new THREE.MeshBasicMaterial({ color: 0xd6ffe4, transparent: true, opacity: 0.62,
         blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
-    beaconCore.position.y = 17;
-    const label = makeTextSprite('🚪 EXIT ➜', '#0d8a3e', '#ffffff', 4.6);
-    label.position.y = 3.6;
+    beaconCore.position.y = 19;
+    const label = makeTextSprite('🚪 EXIT ➜', '#0d8a3e', '#ffffff', 5.6);
+    label.position.y = 4.0;
+    /* Expanding pulse ring on the ground: the portal breathes. */
+    const pulse = new THREE.Mesh(new THREE.RingGeometry(1.15, 1.42, 36),
+      new THREE.MeshBasicMaterial({ color: 0x2ee66b, transparent: true, opacity: 0.7,
+        side: THREE.DoubleSide, depthWrite: false }));
+    pulse.rotation.x = -Math.PI / 2;
+    pulse.position.y = 0.07;
     const glow = new THREE.PointLight(0x51ff96, 2.2, 13);
     glow.position.y = 1.8;
-    holder.add(ring, disc, base, beacon, beaconCore, label, glow);
+    holder.add(ring, disc, base, beacon, beaconCore, label, glow, pulse);
     holder.position.set(LL.worldX(state, maze.exit.x), 0, LL.worldZ(state, maze.exit.y));
     group.add(holder);
     this.portal = holder;
-    this.portalParts = { ring, disc, beacon, beaconCore, label };
+    this.portalParts = { ring, disc, beacon, beaconCore, label, pulse };
   },
 
   buildStartFlag(state, group) {
@@ -566,9 +600,23 @@ LL.renderer3d = {
     compassArrow.add(arrowShaft, arrowHead);
     compassArrow.position.y = 2.35;
     compassArrow.visible = false;
-    group.add(body, belly, head, scarf, tail, lanternArm, compassArrow);
-    group.scale.setScalar(1.55);
-    return { group, parts: { head, legs, tail, lantern, compassArrow, body } };
+    /* Hero ring under Pip: a pulsing orange halo (drawn through hedges)
+       so the fox is never lost behind a wall in a busy frame. */
+    const heroRing = new THREE.Mesh(new THREE.RingGeometry(0.66, 0.86, 36),
+      new THREE.MeshBasicMaterial({ color: 0xff8c42, transparent: true, opacity: 0.9,
+        side: THREE.DoubleSide, depthTest: false, depthWrite: false }));
+    heroRing.rotation.x = -Math.PI / 2;
+    heroRing.position.y = 0.06;
+    heroRing.renderOrder = 15;
+    const heroDisc = new THREE.Mesh(new THREE.CircleGeometry(0.66, 36),
+      new THREE.MeshBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0.22,
+        side: THREE.DoubleSide, depthTest: false, depthWrite: false }));
+    heroDisc.rotation.x = -Math.PI / 2;
+    heroDisc.position.y = 0.05;
+    heroDisc.renderOrder = 14;
+    group.add(body, belly, head, scarf, tail, lanternArm, compassArrow, heroRing, heroDisc);
+    group.scale.setScalar(1.74);
+    return { group, parts: { head, legs, tail, lantern, compassArrow, body, heroRing, heroDisc } };
   },
 
   /* Patrol owl: round violet body, huge eyes, flapping wings, gold badge. */
@@ -617,7 +665,7 @@ LL.renderer3d = {
       group.add(foot);
     }
     group.add(beak, badge);
-    group.scale.setScalar(1.38);
+    group.scale.setScalar(1.54);
     return { group, wings, bodyMat };
   },
 
@@ -668,6 +716,15 @@ LL.renderer3d = {
       parts.lantern.rotation.x = Math.cos(t * (p.moving ? 7 : 2.4)) * 0.2;
       /* Blink while invulnerable after an owl hit. */
       g.visible = !(p.invulnerableIn > 0 && Math.floor(t * 12) % 2 === 0);
+      const ringPulse = 1 + Math.sin(t * 5) * 0.09;
+      parts.heroRing.scale.set(ringPulse, ringPulse, 1);
+      parts.heroRing.material.opacity = 0.72 + Math.sin(t * 5) * 0.2;
+      /* Lean into turns, like a fox actually cornering. */
+      let turn = p.heading - this.prevHeading;
+      if (turn > Math.PI) turn -= Math.PI * 2;
+      if (turn < -Math.PI) turn += Math.PI * 2;
+      this.prevHeading = p.heading;
+      g.rotation.z += (Math.max(-0.22, Math.min(0.22, -turn * 2.4)) - g.rotation.z) * 0.18;
       const compassOn = LL.powerActive(state, 'compass');
       parts.compassArrow.visible = compassOn;
       if (compassOn) {
@@ -726,8 +783,11 @@ LL.renderer3d = {
       const pp = this.portalParts;
       pp.ring.rotation.z = t * 0.9;
       pp.disc.material.opacity = 0.38 + Math.sin(t * 3.4) * 0.16;
-      pp.beacon.material.opacity = 0.24 + Math.sin(t * 2.2) * 0.08;
-      pp.label.position.y = 3.6 + Math.sin(t * 2) * 0.16;
+      pp.beacon.material.opacity = 0.32 + Math.sin(t * 2.2) * 0.1;
+      pp.label.position.y = 4.0 + Math.sin(t * 2) * 0.16;
+      const pulseT = (t * 0.55) % 1;
+      pp.pulse.scale.setScalar(1 + pulseT * 1.7);
+      pp.pulse.material.opacity = 0.75 * (1 - pulseT);
       this.portal.rotation.y = Math.sin(t * 0.7) * 0.35;
     }
     if (this.startFlag) this.startFlag.rotation.y = Math.sin(t * 3.2) * 0.3;
@@ -750,6 +810,36 @@ LL.renderer3d = {
       pos.needsUpdate = true;
       c.points.material.opacity = Math.max(0, Math.min(1, c.life));
       if (c.life <= 0) { this.scene.remove(c.points); this.confetti = null; }
+    }
+
+    /* Breadcrumb + ghost dots follow the exploration state. */
+    const fillDots = (points, path, y) => {
+      const pos = points.geometry.attributes.position;
+      const n = Math.min(900, path.length);
+      for (let i = 0; i < n; i++) {
+        pos.array[i * 3] = LL.worldX(state, path[i].x);
+        pos.array[i * 3 + 1] = y;
+        pos.array[i * 3 + 2] = LL.worldZ(state, path[i].y);
+      }
+      points.geometry.setDrawRange(0, n);
+      pos.needsUpdate = true;
+    };
+    if (this.trailPoints && state.explore.trail.length !== this.trailDrawn) {
+      this.trailDrawn = state.explore.trail.length;
+      fillDots(this.trailPoints, state.explore.trail, 0.38);
+    }
+    const ghost = state.explore.ghost;
+    const ghostKey = ghost ? ghost.length + ':' + ghost[0].x + ',' + ghost[0].y : '';
+    if (this.ghostPoints && ghostKey !== this.ghostDrawn) {
+      this.ghostDrawn = ghostKey;
+      fillDots(this.ghostPoints, ghost || [], 0.72);
+    }
+
+    /* Dash FOV kick: speed you can feel at the edges of the frame. */
+    const targetFov = state.dashing ? 61 : 54;
+    if (Math.abs(this.camera.fov - targetFov) > 0.02) {
+      this.camera.fov += (targetFov - this.camera.fov) * Math.min(1, dt * 7 + 0.001);
+      this.camera.updateProjectionMatrix();
     }
 
     /* Angled chase camera: wide enough to read the maze, close enough
