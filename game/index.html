@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lumen Labyrinth — Sunset Garden Maze</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<canvas id="gl"></canvas>
+
+<!-- ======= top HUD: the run is timed and counted, big and readable ======= -->
+<header id="hud" class="hidden">
+  <div id="brand">🦊 LUMEN<br>LABYRINTH</div>
+  <div class="chip big"><span class="lab">⏱ TIME</span><span id="h-time">0:00.0</span><span class="sub" id="h-par">par 1:30</span></div>
+  <div class="chip"><span class="lab">LEVEL</span><span id="h-level">1 / 8</span><span class="sub" id="h-lname">Dawn Hedge</span></div>
+  <div class="chip"><span class="lab">👣 STEPS</span><span id="h-steps">0</span><span class="sub">cells walked</span></div>
+  <div class="chip gold"><span class="lab">🪙 COINS</span><span id="h-coins">0</span><span class="sub" id="h-coinsub">+0 collected</span></div>
+  <div class="chip"><span class="lab">🗝 KEYS</span><span id="h-keys">0</span><span class="sub" id="h-keysub">find the key</span></div>
+  <div class="chip exit"><span class="lab">🚪 EXIT</span><span id="h-exit">— m</span><span class="sub">follow the beacon ↑</span></div>
+  <div class="chip"><span class="lab">❤ HEARTS</span><span id="h-hearts">♥♥♥</span><span class="sub" id="h-score">score 0</span></div>
+  <div id="hud-btns">
+    <button id="btn-pause" title="Pause (P)">⏸</button>
+    <button id="btn-restart" title="Restart level (R)">↻</button>
+    <button id="btn-sound" title="Sound on/off (M)">🔊</button>
+    <button id="btn-menu" title="Main menu">☰</button>
+  </div>
+</header>
+
+<!-- ======= minimap: fills in as you explore ======= -->
+<aside id="mapbox" class="hidden">
+  <div id="map-title">🗺 MAP — FILLS AS YOU GO <span id="map-pct">0%</span></div>
+  <canvas id="minimap" width="228" height="228"></canvas>
+  <div id="map-legend">
+    <span><i class="dot you"></i>YOU</span>
+    <span><i class="dot exitdot"></i>EXIT</span>
+    <span><i class="dot keydot"></i>KEY</span>
+    <span><i class="dot guarddot"></i>GUARD</span>
+    <span><i class="line trail"></i>YOUR PATH</span>
+  </div>
+</aside>
+
+<div id="compass" class="hidden"><div id="compass-arrow">➤</div><div>EXIT</div></div>
+<div id="toast" class="hidden"></div>
+<div id="powerbar" class="hidden"></div>
+<footer id="hint" class="hidden">WASD / ←↑↓→ move &nbsp;·&nbsp; drag mouse = camera &nbsp;·&nbsp; scroll = zoom &nbsp;·&nbsp; SHIFT dash &nbsp;·&nbsp; P pause &nbsp;·&nbsp; R restart</footer>
+
+<!-- ======= main menu ======= -->
+<section id="menu" class="panel-wrap">
+  <div class="panel menu-panel">
+    <div class="sun-badge">🌅</div>
+    <h1>LUMEN<br>LABYRINTH</h1>
+    <p class="tag">Guide <b>Pip the lantern fox</b> through 8 sunset hedge mazes.<br>
+    Grab the gold, steal the key, dodge the patrol owls —<br>and reach the glowing <b class="exitword">EXIT portal</b> before par time!</p>
+    <div class="howrow">
+      <div class="how"><span>🗺</span><b>Map fills<br>as you go</b></div>
+      <div class="how"><span>⏱</span><b>Every run<br>timed + counted</b></div>
+      <div class="how"><span>🗝</span><b>Keys open<br>locked gates</b></div>
+      <div class="how"><span>🦉</span><b>Guards steal<br>your time</b></div>
+      <div class="how"><span>⭐</span><b>3 stars<br>per level</b></div>
+    </div>
+    <div class="diffrow" id="diffrow">
+      <button data-diff="0">🌱 Sprout<br><small>relaxed · 4 hearts</small></button>
+      <button data-diff="1" class="sel">🌻 Garden<br><small>classic · 3 hearts</small></button>
+      <button data-diff="2">🔥 Wildfire<br><small>fast guards · 2 hearts</small></button>
+    </div>
+    <button id="btn-play" class="cta">▶ &nbsp;PLAY LEVEL 1</button>
+    <div id="levelgrid"></div>
+    <p class="keys-line">WASD / arrows move · drag = camera · scroll = zoom · SHIFT dash</p>
+  </div>
+</section>
+
+<!-- ======= pause ======= -->
+<section id="pause" class="panel-wrap hidden">
+  <div class="panel small-panel">
+    <h2>⏸ PAUSED</h2>
+    <p id="pause-stats"></p>
+    <button id="btn-resume" class="cta">▶ RESUME</button>
+    <button id="btn-pause-restart" class="ghost">↻ Restart level</button>
+    <button id="btn-pause-menu" class="ghost">☰ Main menu</button>
+  </div>
+</section>
+
+<!-- ======= level complete ======= -->
+<section id="win" class="panel-wrap hidden">
+  <div class="panel small-panel">
+    <div class="sun-badge">🏆</div>
+    <h2 id="win-title">LEVEL COMPLETE!</h2>
+    <div id="win-stars">★★★</div>
+    <div id="win-stats"></div>
+    <button id="btn-next" class="cta">NEXT LEVEL ➜</button>
+    <button id="btn-replay" class="ghost">↻ Replay for 3 stars</button>
+    <button id="btn-win-menu" class="ghost">☰ Main menu</button>
+  </div>
+</section>
+
+<!-- ======= caught ======= -->
+<section id="lose" class="panel-wrap hidden">
+  <div class="panel small-panel">
+    <div class="sun-badge">🦉</div>
+    <h2>CAUGHT BY THE OWLS!</h2>
+    <p id="lose-stats"></p>
+    <button id="btn-retry" class="cta">↻ TRY AGAIN</button>
+    <button id="btn-lose-menu" class="ghost">☰ Main menu</button>
+  </div>
+</section>
+
+<script src="vendor/three.min.js"></script>
+<script src="js/levels.js"></script>
+<script src="js/maze-generator.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/powerups.js"></script>
+<script src="js/guards.js"></script>
+<script src="js/player.js"></script>
+<script src="js/minimap.js"></script>
+<script src="js/renderer3d.js"></script>
+<script src="js/hud.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
